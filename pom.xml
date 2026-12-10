@@ -19,7 +19,7 @@
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
     <!-- Update when phoebus version is changed -->
-    <phoebus.version>6.0.0-SNAPSHOT</phoebus.version>
+    <phoebus.version>7.0.0-SNAPSHOT</phoebus.version>
   </properties>
 
   <build>
