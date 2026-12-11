@@ -12,6 +12,21 @@ Phoebus (https://github.com/ControlSystemStudio/phoebus) product for SNS
 and the best way to understand the build process
 might be to read through the script and execute
 its commands one-by-one in a terminal.
+It uses the `phoebus.version` property in the local Maven POM as the Ant
+artifact version, after checking it matches the upstream Phoebus POM.
+
+By default, the product packages include platform-specific JDKs from the
+`/opt/jdks` locations listed in `build.sh`. Set `INCLUDE_JDK=false` to omit
+them, for example:
+
+```
+INCLUDE_JDK=false sh build.sh
+```
+
+Packages without a JDK require a compatible Java installation on the target
+machine. The Mac app uses `JAVA_HOME` if set, otherwise Java on `PATH`.
+Service archives do not include JDKs. The same option works with `make_app.sh`
+when creating a Mac app separately.
 
 ## Build & Run with Maven
 ```

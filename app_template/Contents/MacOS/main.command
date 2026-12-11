@@ -30,12 +30,30 @@ then
   echo "Updated."
 fi
 
-export JAVA_HOME="$BASE/jdk/Contents/Home"
-
-# Assert this tool can run, needed to open Help in web browser
-chmod +x $JAVA_HOME/lib/jspawnhelper
-
-export PATH="$JAVA_HOME/bin:$PATH"
+if [ -d "$BASE/jdk/Contents/Home" ]
+then
+  export JAVA_HOME="$BASE/jdk/Contents/Home"
+  if [ ! -x "$JAVA_HOME/bin/java" ]
+  then
+    echo "Cannot find executable Java in bundled JDK: $JAVA_HOME" >&2
+    exit 1
+  fi
+  # Assert this tool can run, needed to open Help in web browser
+  chmod +x "$JAVA_HOME/lib/jspawnhelper"
+  export PATH="$JAVA_HOME/bin:$PATH"
+elif [ -n "${JAVA_HOME:-}" ]
+then
+  if [ ! -x "$JAVA_HOME/bin/java" ]
+  then
+    echo "Cannot find Java in JAVA_HOME: $JAVA_HOME" >&2
+    exit 1
+  fi
+  export PATH="$JAVA_HOME/bin:$PATH"
+elif ! command -v java >/dev/null 2>&1
+then
+  echo "Java not found; install a compatible JDK or set JAVA_HOME" >&2
+  exit 1
+fi
 
 export HOSTNAME=`/bin/hostname`
 

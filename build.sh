@@ -24,6 +24,28 @@
 # creating class files that need AT LEAST that JDK,
 # yet already bundle and run a newer JDK.
 
+INCLUDE_JDK=${INCLUDE_JDK-true}
+case "$INCLUDE_JDK" in
+    true)
+        for JDK_JAVA in /opt/jdks/windows/jdk/bin/java.exe \
+                        /opt/jdks/mac/jdk/Contents/Home/bin/java \
+                        /opt/jdks/mac-aarch64/jdk/Contents/Home/bin/java \
+                        /opt/jdks/linux/jdk/bin/java
+        do
+            if [ ! -f "$JDK_JAVA" ]
+            then
+                echo "Missing bundled JDK executable: $JDK_JAVA" >&2
+                exit 1
+            fi
+        done
+        ;;
+    false) ;;
+    *)
+        echo "INCLUDE_JDK must be true or false" >&2
+        exit 1
+        ;;
+esac
+export INCLUDE_JDK
 
 if [ -d product-sns ]
 then
@@ -34,14 +56,22 @@ else
     exit
 fi
 
-PARENT_VERSION=`xpath -q -e '/project/version/text()'  ../phoebus/pom.xml`
-SNS_VERSION=`xpath -q -e '/project/properties/phoebus.version/text()' ../phoebus-sns/pom.xml`
-if [ "$PARENT_VERSION" == "$SNS_VERSION" ]
+if ! PARENT_VERSION=$(xpath -q -e '/project/version/text()' ../phoebus/pom.xml) || [ -z "$PARENT_VERSION" ]
+then
+    echo "Cannot read Phoebus version from ../phoebus/pom.xml" >&2
+    exit 1
+fi
+if ! SNS_VERSION=$(xpath -q -e '/project/properties/phoebus.version/text()' ../phoebus-sns/pom.xml) || [ -z "$SNS_VERSION" ]
+then
+    echo "Cannot read phoebus.version from ../phoebus-sns/pom.xml" >&2
+    exit 1
+fi
+if [ "$PARENT_VERSION" = "$SNS_VERSION" ]
 then
     echo "Both phoebus and the SNS additions use version $PARENT_VERSION"
 else
-    echo "Phoebus version $PARENT_VERSION differs from SNS additions which use $SNS_VERSION"
-    exit -1
+    echo "Phoebus version $PARENT_VERSION differs from SNS additions which use $SNS_VERSION" >&2
+    exit 1
 fi
 
 if [ -z "$WORKSPACE" ]
@@ -61,6 +91,7 @@ fi
 echo "M2_HOME=$M2_HOME"
 echo "ANT_HOME=$ANT_HOME"
 echo "JAVA_HOME=$JAVA_HOME"
+echo "INCLUDE_JDK=$INCLUDE_JDK"
 echo "ORACLE_JDBC_JAR=$ORACLE_JDBC_JAR"
 
 export PATH="$M2_HOME/bin:$ANT_HOME/bin:$JAVA_HOME/bin:$PATH"
@@ -79,7 +110,7 @@ mvn  -version
 rm -f *.zip
 
 # Create Javadoc
-( cd app/display/editor;  ant -f javadoc.xml clean all )
+( cd app/display/editor;  ant -Dversion="$SNS_VERSION" -f javadoc.xml clean all )
 
 # Create documentation
 # Relies in pixi, https://pixi.sh/latest/
@@ -132,7 +163,7 @@ rm -f phoebus-target-win.zip
 zip -qr phoebus-target-win.zip ../phoebus/dependencies/phoebus-target/target/lib/
 
 # Build Windows products
-ant clean dist
+ant -Dversion="$SNS_VERSION" clean dist
 mv ../phoebus/phoebus-product/target/phoebus-*-win.zip .
 mv product-sns/target/product-sns-*-win.zip .
 
@@ -140,11 +171,15 @@ mv product-sns/target/product-sns-*-win.zip .
 # and phoebus.sh looks just like phoebus.bat
 PROD=`echo product-sns-*-win.zip | sed 's/-win.zip//'`
 zip -d $PROD-win.zip $PROD/phoebus.sh
-# Bundle JRE?
-if [ -d /opt/jdks/windows ]
+# Bundle JDKs with both products
+if [ "$INCLUDE_JDK" = true ]
 then
     WS=`pwd`
-    ( cd /opt/jdks/windows; zip -q -r $WS/product-sns-*-win.zip jdk )
+    for Z in phoebus-*-win.zip product-sns-*-win.zip
+    do
+        [ -f "$Z" ] || { echo "Missing product archive: $Z" >&2; exit 1; }
+        ( cd /opt/jdks/windows && zip -q -r "$WS/$Z" jdk ) || exit 1
+    done
 fi
 
 
@@ -159,13 +194,13 @@ rm -f phoebus-target-mac.zip
 zip -qr phoebus-target-mac.zip ../phoebus/dependencies/phoebus-target/target/lib/
 
 # Build Mac products
-ant clean dist
+ant -Dversion="$SNS_VERSION" clean dist
 
 # Bundle as Mac app (plain as well as SNS product)
 ( export JAVA_HOME=/opt/jdks/mac/jdk/Contents/Home;
-  sh make_app.sh ../phoebus/phoebus-product/target/phoebus-*-mac.zip )
+  sh make_app.sh ../phoebus/phoebus-product/target/phoebus-*-mac.zip ) || exit 1
 ( export JAVA_HOME=/opt/jdks/mac/jdk/Contents/Home;
-  sh make_app.sh product-sns/target/product-sns-*-mac.zip )
+  sh make_app.sh product-sns/target/product-sns-*-mac.zip ) || exit 1
 
 
 echo "============================================="
@@ -179,13 +214,13 @@ rm -f phoebus-target-mac-aarch64.zip
 zip -qr phoebus-target-mac-aarch64.zip ../phoebus/dependencies/phoebus-target/target/lib/
 
 # Build Mac products
-ant clean dist
+ant -Dversion="$SNS_VERSION" clean dist
 
 # Bundle as Mac app (plain as well as SNS product)
 ( export JAVA_HOME=/opt/jdks/mac-aarch64/jdk/Contents/Home;
-  sh make_app.sh ../phoebus/phoebus-product/target/phoebus-*-mac-aarch64.zip )
+  sh make_app.sh ../phoebus/phoebus-product/target/phoebus-*-mac-aarch64.zip ) || exit 1
 ( export JAVA_HOME=/opt/jdks/mac-aarch64/jdk/Contents/Home;
-  sh make_app.sh product-sns/target/product-sns-*-mac-aarch64.zip )
+  sh make_app.sh product-sns/target/product-sns-*-mac-aarch64.zip ) || exit 1
 
 
 echo "============================================="
@@ -210,20 +245,24 @@ java -jar product-sns/target/product-sns-*-SNAPSHOT.jar -help
 mv ../phoebus/services/alarm-logger/target/service-alarm-logger-*.zip alarm-logger.zip
 
 # Build with ant (online help, dist)
-ant clean dist
+ant -Dversion="$SNS_VERSION" clean dist
 java -jar product-sns/target/product-sns-*.jar -help
 
 # Create 'all widgets' file
-(cd ../phoebus/app/display/model; ant all_widgets)
+(cd ../phoebus/app/display/model; ant -Dversion="$SNS_VERSION" all_widgets)
 mv /tmp/all_widgets.bob .
 
 mv ../phoebus/phoebus-product/target/phoebus-*-linux.zip .
 mv product-sns/target/product-sns-*-linux.zip .
-# Bundle JRE?
-if [ -d /opt/jdks/linux ]
+# Bundle JDKs with both products
+if [ "$INCLUDE_JDK" = true ]
 then
     WS=`pwd`
-    ( cd /opt/jdks/linux; zip -q -r $WS/product-sns-*-linux.zip jdk )
+    for Z in phoebus-*-linux.zip product-sns-*-linux.zip
+    do
+        [ -f "$Z" ] || { echo "Missing product archive: $Z" >&2; exit 1; }
+        ( cd /opt/jdks/linux && zip -q -r "$WS/$Z" jdk ) || exit 1
+    done
 fi
 
 # Delete stuff we don't need
