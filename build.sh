@@ -95,7 +95,9 @@ sh app/update/mk_update_settings.sh $URL > phoebus-product/settings.ini
 
 echo "## Setting 'version'"
 git checkout -- core/ui/src/main/resources/org/phoebus/ui/application/messages.properties
-sed -i "s/\${version}/$VERSION/" core/ui/src/main/resources/org/phoebus/ui/application/messages.properties
+file=core/ui/src/main/resources/org/phoebus/ui/application/messages.properties
+escaped_version=$(printf '%s\n' "$VERSION" | sed 's/[\\&|]/\\&/g')
+sed -i.bak "s|\${version}|$escaped_version|" "$file" && rm "$file.bak"
 git diff core/ui/src/main/resources/org/phoebus/ui/application/messages.properties
 
 # Example for removing a build target
