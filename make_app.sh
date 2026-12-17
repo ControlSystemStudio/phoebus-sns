@@ -2,7 +2,7 @@
 #
 # Wrap product-sns/target/product-sns-4.6.0-mac.zip
 # or ../phoebus/phoebus-product/target/phoebus-4.6.3-mac.zip
-# as Mac OS X CSS_Phoebus.app with JDK based on $JAVA_HOME
+# as Mac OS X CSS_Phoebus.app, optionally with JDK based on $JAVA_HOME
 #
 # phoebus.app/jdk
 # phoebus.app/product-sns-4.6.0
@@ -14,6 +14,12 @@
 # Contents skeleton thanks to https://github.com/thedzy/Run-script-as-an-Applicaiton 
 #
 # Author: Kay Kasemir
+
+INCLUDE_JDK=${INCLUDE_JDK-true}
+case "$INCLUDE_JDK" in
+  true|false) ;;
+  *) echo "INCLUDE_JDK must be true or false" >&2; exit 1 ;;
+esac
 
 if [ $# -eq 1 ]
 then
@@ -39,15 +45,18 @@ echo "Creating app skeleton $APP"
 rm -rf $APP
 cp -r app_template $APP
 
-# Add JDK
-JDK="${JAVA_HOME%/*/*}"
-if [ -d "$JDK/Contents/Home" ]
+# Add JDK when requested
+if [ "$INCLUDE_JDK" = true ]
 then
-  echo "Adding JRE $JDK"
-  cp -r $JDK $APP/jdk
-else
-  echo "Missing $JAVA_HOME set to JDK/Contents/Home"
-  exit 2
+  JDK="${JAVA_HOME%/*/*}"
+  if [ -f "$JDK/Contents/Home/bin/java" ]
+  then
+    echo "Adding JRE $JDK"
+    cp -r "$JDK" "$APP/jdk" || exit 1
+  else
+    echo "Missing $JAVA_HOME set to JDK/Contents/Home" >&2
+    exit 2
+  fi
 fi
 
 # Add product
